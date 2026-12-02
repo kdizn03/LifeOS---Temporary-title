@@ -1,0 +1,105 @@
+/**
+ * Burgundy Luxe CSS Custom Properties
+ * Shared semantic tokens for Tailwind CSS & shadcn/ui on Web.
+ * RGB triplets allow exact hex parity with Tailwind opacity utilities (e.g. bg-primary/90).
+ */
+
+:root {
+  color-scheme: light;
+
+  /* Core Burgundy Luxe Semantic Tokens (RGB triplets) */
+  --background: 246 241 234;           /* #F6F1EA */
+  --foreground: 52 45 48;              /* #342D30 */
+
+  --sidebar: 99 45 64;                 /* #632D40 */
+  --sidebar-foreground: 246 241 234;   /* #F6F1EA */
+  --sidebar-accent: 73 38 52;          /* #492634 */
+  --sidebar-muted: 213 185 149;        /* #D5B995 */
+  --sidebar-border: 73 38 52;          /* #492634 */
+
+  --card: 255 255 255;                 /* #FFFFFF */
+  --card-foreground: 52 45 48;         /* #342D30 */
+
+  --popover: 255 255 255;              /* #FFFFFF */
+  --popover-foreground: 52 45 48;      /* #342D30 */
+
+  --elevated: 255 255 255;             /* #FFFFFF */
+
+  --primary: 99 45 64;                 /* #632D40 */
+  --primary-hover: 73 38 52;           /* #492634 */
+  --primary-foreground: 246 241 234;   /* #F6F1EA */
+
+  --secondary: 222 211 204;            /* #DED3CC */
+  --secondary-foreground: 52 45 48;    /* #342D30 */
+
+  --muted: 236 229 222;                /* Subtle warm linen surface */
+  --muted-foreground: 117 108 104;     /* #756C68 */
+
+  --accent: 213 185 149;               /* #D5B995 Champagne */
+  --accent-foreground: 52 45 48;       /* #342D30 */
+
+  --sage: 155 170 152;                 /* #9BAA98 Muted Sage */
+  --wine: 73 38 52;                    /* #492634 Deep Wine */
+  --champagne: 213 185 149;            /* #D5B995 Champagne */
+  --taupe: 222 211 204;                /* #DED3CC Soft Taupe */
+
+  --destructive: 158 51 66;            /* #9E3342 */
+  --destructive-foreground: 246 241 234;
+
+  --border: 222 211 204;               /* #DED3CC */
+  --input: 222 211 204;                /* #DED3CC */
+  --ring: 99 45 64;                    /* #632D40 */
+
+  --radius: 0.5rem;                    /* 8px — restrained curvature */
+  --shadow-subtle: 0 1px 2px 0 rgba(52, 45, 48, 0.05);
+  --shadow-card: 0 2px 8px -2px rgba(52, 45, 48, 0.07), 0 1px 2px -1px rgba(52, 45, 48, 0.04);
+}
+
+.dark {
+  color-scheme: dark;
+
+  --background: 33 26 30;              /* #211A1E (never pure black) */
+  --foreground: 246 241 234;           /* #F6F1EA */
+
+  --sidebar: 41 29 35;                 /* #291D23 */
+  --sidebar-foreground: 246 241 234;   /* #F6F1EA */
+  --sidebar-accent: 59 41 50;          /* #3B2932 */
+  --sidebar-muted: 183 167 169;        /* #B7A7A9 */
+  --sidebar-border: 73 52 62;          /* #49343E */
+
+  --card: 48 35 42;                    /* #30232A */
+  --card-foreground: 246 241 234;      /* #F6F1EA */
+
+  --popover: 59 41 50;                 /* #3B2932 */
+  --popover-foreground: 246 241 234;   /* #F6F1EA */
+
+  --elevated: 59 41 50;                /* #3B2932 */
+
+  --primary: 99 45 64;                 /* #632D40 */
+  --primary-hover: 73 38 52;           /* #492634 */
+  --primary-foreground: 246 241 234;   /* #F6F1EA */
+
+  --secondary: 59 41 50;               /* #3B2932 */
+  --secondary-foreground: 246 241 234; /* #F6F1EA */
+
+  --muted: 59 41 50;                   /* #3B2932 */
+  --muted-foreground: 183 167 169;     /* #B7A7A9 */
+
+  --accent: 213 185 149;               /* #D5B995 Champagne */
+  --accent-foreground: 33 26 30;       /* #211A1E */
+
+  --sage: 155 170 152;                 /* #9BAA98 Muted Sage */
+  --wine: 73 38 52;                    /* #492634 Deep Wine */
+  --champagne: 213 185 149;            /* #D5B995 Champagne */
+  --taupe: 73 52 62;                   /* #49343E */
+
+  --destructive: 217 117 131;          /* #D97583 */
+  --destructive-foreground: 33 26 30;
+
+  --border: 73 52 62;                  /* #49343E */
+  --input: 73 52 62;                   /* #49343E */
+  --ring: 213 185 149;                 /* #D5B995 */
+
+  --shadow-subtle: 0 1px 2px 0 rgba(0, 0, 0, 0.25);
+  --shadow-card: 0 2px 10px -2px rgba(0, 0, 0, 0.35), 0 1px 2px -1px rgba(0, 0, 0, 0.2);
+}

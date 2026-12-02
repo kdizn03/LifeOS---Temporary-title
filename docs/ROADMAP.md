@@ -1,0 +1,52 @@
+# Product & Engineering Roadmap — LifeOS
+
+**Document Version:** 0.1.0
+
+---
+
+## Phase 0 — Project Foundation & Architecture *(Completed)*
+- pnpm + Turborepo monorepo (`apps/web`, `apps/mobile`, `apps/api`, `packages/*`).
+- Shared packages (`config`, `ui-tokens`, `types`, `schemas`, `shared`, `api-client`).
+- Burgundy Luxe Light & Dark design tokens and theme switching on Web and Mobile.
+- FastAPI backend foundation with SQLAlchemy 2, Alembic, PostgreSQL, Redis, Celery, OpenAI gateway stub, structured logging, centralized errors, and `/api/v1/health*` endpoints.
+- Docker Compose local PostgreSQL (`pgvector`) + Redis infrastructure.
+- Initial testing foundations (Pytest, HTTPX, Vitest, Playwright) and comprehensive architecture docs.
+
+## Phase 1 — Identity, Authentication & User Profiles *(Next)*
+- User registration, login, logout, password reset, and refresh token rotation.
+- FastAPI auth dependency & ownership isolation guardrails (`app/modules/auth`).
+- First Alembic migrations (`users`, `user_sessions`, `user_preferences`).
+- Web & Mobile authentication flows using React Hook Form + Zod (`expo-secure-store` on mobile, HttpOnly cookies/session strategy on web).
+- Synced user preferences (including Burgundy Luxe theme mode and timezone).
+
+## Phase 2 — Productivity: Tasks & Calendar
+- Projects, tasks, subtasks, due dates, priorities, recurrence, and filters.
+- Calendar events, time-blocking, day/week/month views, and task-calendar linkage.
+- Cross-platform offline-tolerant caching patterns via TanStack Query.
+
+## Phase 3 — Personal Finance Management
+- Financial accounts, categories, income/expense transactions, and monthly budgets.
+- Recurring bills and decimal-exact aggregation queries (`NUMERIC(14, 2)`).
+- Cashflow and budget progress views across Web and Mobile.
+
+## Phase 4 — Notes & Document Management
+- Rich/Markdown personal notes with tags, notebooks, and PostgreSQL full-text search.
+- Secure document upload, object storage integration, metadata management, and Celery background text extraction.
+
+## Phase 5 — Reminders & Notifications
+- Scheduled reminder engine powered by Celery Beat + Redis.
+- Expo Push Notifications integration for iOS and Android plus in-app notification center.
+- Quiet hours and channel preferences.
+
+## Phase 6 — AI Personal Assistant & RAG
+- Backend tool-calling orchestrator built on `app/services/ai/` invoking authorized domain services.
+- Mandatory user confirmation workflow for destructive or consequential operations.
+- `pgvector` embedding pipeline (Celery) and user-isolated semantic retrieval over notes and documents.
+- Explicit degraded-mode UI when AI is disabled or rate-limited.
+
+## Phase 7 — Analytics & Insights
+- Cross-domain personal dashboards (productivity velocity, budget adherence, focus hours).
+- Periodic weekly/monthly summary generation.
+
+## Phase 8 — Production Readiness & Hardening
+- CI/CD pipelines, automated migrations, container hardening, observability (metrics/tracing), security audit, load testing, and App Store / Play Store release pipelines.

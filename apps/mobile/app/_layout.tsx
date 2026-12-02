@@ -3,6 +3,7 @@ import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
+import { AuthProvider } from "@/providers/AuthProvider";
 import { QueryProvider } from "@/providers/QueryProvider";
 import {
   configureNotificationDefaults,
@@ -11,29 +12,27 @@ import {
 import { ThemeProvider, useTheme } from "@/theme/ThemeProvider";
 
 function RootNavigator() {
-  const { colors, resolvedTheme } = useTheme();
+  const { colors } = useTheme();
 
   return (
     <>
-      <StatusBar style={resolvedTheme === "dark" ? "light" : "light"} />
+      <StatusBar style="light" />
       <Stack
         screenOptions={{
-          headerStyle: { backgroundColor: colors.sidebar },
-          headerTintColor: colors.sidebarForeground,
-          headerTitleStyle: { fontWeight: "600" },
+          headerShown: false,
           contentStyle: { backgroundColor: colors.background },
         }}
       >
-        <Stack.Screen
-          name="index"
-          options={{
-            title: "LifeOS",
-          }}
-        />
+        <Stack.Screen name="index" />
+        <Stack.Screen name="(auth)" />
+        <Stack.Screen name="(app)" />
         <Stack.Screen
           name="+not-found"
           options={{
+            headerShown: true,
             title: "Not Found",
+            headerStyle: { backgroundColor: colors.sidebar },
+            headerTintColor: colors.sidebarForeground,
           }}
         />
       </Stack>
@@ -52,7 +51,9 @@ export default function RootLayout() {
       <SafeAreaProvider>
         <ThemeProvider defaultMode="light">
           <QueryProvider>
-            <RootNavigator />
+            <AuthProvider>
+              <RootNavigator />
+            </AuthProvider>
           </QueryProvider>
         </ThemeProvider>
       </SafeAreaProvider>

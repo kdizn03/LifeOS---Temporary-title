@@ -22,12 +22,86 @@ class AppError(Exception):
         code: str = "APPLICATION_ERROR",
         status_code: int = status.HTTP_400_BAD_REQUEST,
         details: list[dict[str, Any]] | None = None,
+        headers: dict[str, str] | None = None,
     ) -> None:
         super().__init__(message)
         self.message = message
         self.code = code
         self.status_code = status_code
         self.details = details
+        self.headers = headers
+
+
+class UnauthorizedError(AppError):
+    def __init__(
+        self,
+        message: str = "Authentication required.",
+        *,
+        code: str = "UNAUTHORIZED",
+    ) -> None:
+        super().__init__(
+            message=message,
+            code=code,
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+
+class ForbiddenError(AppError):
+    def __init__(
+        self,
+        message: str = "You do not have permission to perform this action.",
+        *,
+        code: str = "FORBIDDEN",
+    ) -> None:
+        super().__init__(
+            message=message,
+            code=code,
+            status_code=status.HTTP_403_FORBIDDEN,
+        )
+
+
+class NotFoundError(AppError):
+    def __init__(
+        self,
+        message: str = "Resource not found.",
+        *,
+        code: str = "NOT_FOUND",
+    ) -> None:
+        super().__init__(
+            message=message,
+            code=code,
+            status_code=status.HTTP_404_NOT_FOUND,
+        )
+
+
+class ConflictError(AppError):
+    def __init__(
+        self,
+        message: str = "Resource already exists.",
+        *,
+        code: str = "CONFLICT",
+    ) -> None:
+        super().__init__(
+            message=message,
+            code=code,
+            status_code=status.HTTP_409_CONFLICT,
+        )
+
+
+class RateLimitError(AppError):
+    def __init__(
+        self,
+        message: str = "Too many requests. Please try again later.",
+        *,
+        retry_after: int = 60,
+    ) -> None:
+        super().__init__(
+            message=message,
+            code="RATE_LIMIT_EXCEEDED",
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            headers={"Retry-After": str(retry_after)},
+        )
 
 
 class ServiceUnavailableError(AppError):
@@ -73,6 +147,7 @@ def register_exception_handlers(app: FastAPI) -> None:
         )
         return JSONResponse(
             status_code=exc.status_code,
+            headers=exc.headers,
             content=_build_error_payload(
                 code=exc.code,
                 message=exc.message,
@@ -101,7 +176,7 @@ def register_exception_handlers(app: FastAPI) -> None:
             error_count=len(details),
         )
         return JSONResponse(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             content=_build_error_payload(
                 code="VALIDATION_ERROR",
                 message="Request validation failed.",

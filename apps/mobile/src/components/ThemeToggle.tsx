@@ -1,5 +1,6 @@
 import type { ThemeMode } from "@lifeos/types";
 import { Pressable, StyleSheet, Text, View } from "react-native";
+import { useOptionalAuth } from "@/providers/AuthProvider";
 import { useTheme } from "@/theme/ThemeProvider";
 
 const MODES: { value: ThemeMode; label: string }[] = [
@@ -10,6 +11,16 @@ const MODES: { value: ThemeMode; label: string }[] = [
 
 export function ThemeToggle() {
   const { mode, setMode, colors, radii, typography } = useTheme();
+  const auth = useOptionalAuth();
+
+  const handleSelect = (nextMode: ThemeMode) => {
+    setMode(nextMode);
+    if (auth?.isAuthenticated) {
+      void auth.updateSettings({ theme_mode: nextMode }).catch(() => {
+        // Keep local preference if background sync fails
+      });
+    }
+  };
 
   return (
     <View
@@ -27,7 +38,7 @@ export function ThemeToggle() {
         return (
           <Pressable
             key={option.value}
-            onPress={() => setMode(option.value)}
+            onPress={() => handleSelect(option.value)}
             accessibilityRole="button"
             accessibilityState={{ selected: active }}
             style={[

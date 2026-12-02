@@ -4,6 +4,7 @@ import "./globals.css";
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { appConfig } from "@/config/app";
+import { AuthProvider } from "@/providers/auth-provider";
 import { QueryProvider } from "@/providers/query-provider";
 import { ThemeProvider } from "@/providers/theme-provider";
 import { AppShell } from "@/components/layout/app-shell";
@@ -11,7 +12,7 @@ import { AppShell } from "@/components/layout/app-shell";
 export const metadata: Metadata = {
   title: `${appConfig.name} — ${appConfig.tagline}`,
   description:
-    "LifeOS is an AI-powered personal life management platform. Phase 0 architectural foundation.",
+    "LifeOS is an AI-powered personal life management platform. Phase 1 identity & authentication.",
 };
 
 interface RootLayoutProps {
@@ -24,7 +25,9 @@ export default function RootLayout({ children }: RootLayoutProps) {
       <body className="min-h-screen bg-background font-sans text-foreground">
         <ThemeProvider defaultMode="light">
           <QueryProvider>
-            <AppShell>{children}</AppShell>
+            <AuthProvider>
+              <AppShell>{children}</AppShell>
+            </AuthProvider>
           </QueryProvider>
         </ThemeProvider>
       </body>

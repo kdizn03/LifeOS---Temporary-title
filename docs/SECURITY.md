@@ -1,49 +1,42 @@
 # Security Architecture & Policy — LifeOS
 
-**Document Version:** 0.1.0 (Phase 0 Foundation)
+**Document Version:** 0.2.0 (Phase 1 Identity & Authentication)
 
 ---
 
-## 1. Core Security Principles
+## 1. Secrets Management
 
-LifeOS handles sensitive personal information (tasks, schedules, financial records, private notes, and personal documents). Security is treated as an architectural invariant from Phase 0 onward.
-
----
-
-## 2. Secrets Management
-
-- **Zero frontend secrets:** Web (`NEXT_PUBLIC_*`) and Mobile (`EXPO_PUBLIC_*`) configurations are strictly limited to non-sensitive public values (such as API base URL and app environment). AI provider keys, database credentials, and JWT signing secrets **must never** be placed in frontend bundles or public env variables.
-- **Environment-driven configuration:** `apps/api/app/core/config.py` loads secrets from environment variables using Pydantic `SecretStr` so sensitive values are masked in logs and repr output.
-- **No hardcoded production credentials:** `docker-compose.yml` requires `POSTGRES_PASSWORD` from `.env`, and `.gitignore` excludes all `.env` files while tracking only `.env.example`.
+- **Zero frontend secrets:** Web (`NEXT_PUBLIC_*`) and Mobile (`EXPO_PUBLIC_*`) contain only non-sensitive public configuration. `JWT_SECRET_KEY`, `DATABASE_URL`, and `OPENAI_API_KEY` remain strictly backend-only via Pydantic `SecretStr`.
+- **Production fail-fast validation:** `apps/api/app/core/config.py` enforces `len(JWT_SECRET_KEY) >= 32`, rejects the development default secret when `APP_ENV=production`, and requires `AUTH_COOKIE_SECURE=true` in production.
 
 ---
 
-## 3. Authentication & Authorization (Planned Phase 1+)
+## 2. Implemented Authentication & Session Controls (Phase 1)
 
-> **Phase 0 Status:** Authentication is intentionally out of scope for Phase 0. The following controls are mandatory for Phase 1 implementation:
-
-1. **Password Hashing:** Argon2id (or bcrypt with strong work factor) with unique per-user salts; never store plaintext or weak hashes.
-2. **Session Hygiene:** Short-lived access tokens, rotating revocable refresh tokens stored hashed in PostgreSQL, and explicit session revocation on logout/password reset.
-3. **Never Trust Client-Supplied User IDs:** Authenticated user identity (`current_user.id`) must always be extracted from verified server-side credentials via FastAPI dependencies—never from request bodies, query strings, or headers.
-4. **Object-Level Authorization (BOLA Prevention):** Every read, update, and delete query on user-owned data must filter by `owner_user_id == current_user.id` inside the service/repository layer.
-
----
-
-## 4. Data Protection & Privacy
-
-- **Transport Security:** TLS 1.2+ enforced in staging and production for all client-to-API, API-to-database, and API-to-Redis traffic.
-- **Encryption at Rest:** PostgreSQL volumes, backups, and future document object storage buckets must use encryption at rest in production.
-- **Sensitive Field Logging:** Structured logs (`structlog`) must never log passwords, tokens, API keys, raw financial payloads, or private note/document content.
-- **Input Validation:** Strict schema validation on both client (Zod) and server (Pydantic v2), plus parameterized queries via SQLAlchemy 2.x to prevent SQL injection.
-- **CORS Hardening:** Explicit allowlist configured via `CORS_ORIGINS`—wildcard `*` with credentials is prohibited.
+1. **Argon2id Password Hashing:** Implemented via `argon2-cffi` (`Type.ID`, `time_cost=3`, `memory_cost=65536`, `parallelism=4`, unique 16-byte salts). Nonexistent email logins execute a constant-time dummy Argon2id verification to mitigate user-enumeration timing attacks.
+2. **Password Policy:** Minimum 10 characters (max 128) requiring uppercase, lowercase, numeric, and special characters, validated on both client (Zod) and backend (Pydantic v2).
+3. **Short-Lived JWT Access Tokens + Live Session Check:** HS256 JWTs (`15m` default) carry `sub`, `sid`, `jti`, `iss`, `aud`, `iat`, `exp`, and `type="access"`. Every protected request verifies both the JWT signature AND that the backing `sessions` row is active, unexpired, and unrevoked—making logout and session revocation take effect immediately.
+4. **Refresh Token Hashing, Rotation & Reuse Detection:**
+   - Raw refresh tokens (`secrets.token_urlsafe(48)`) are NEVER stored in PostgreSQL; only their SHA-256 hex digest is persisted in `sessions.refresh_token_hash`.
+   - Every `/api/v1/auth/refresh` call rotates the token and marks the previous session `revoked_at=now`, `revocation_reason="rotated"`.
+   - Presenting any already-revoked refresh token triggers **reuse detection**, immediately revoking all sessions sharing that `token_family_id` (`revocation_reason="reuse_detected"`) and returning `401 REFRESH_TOKEN_REUSE_DETECTED`.
+5. **Web Cookie & CSRF Hardening:**
+   - Web refresh tokens use `HttpOnly`, `SameSite`, `Secure` (prod) cookies scoped to `/api/v1/auth`; web access tokens are kept exclusively in JS memory (never `localStorage`).
+   - Double-submit CSRF cookie (`lifeos_csrf_token` ↔ `X-CSRF-Token` via `hmac.compare_digest`) plus `Origin` allowlist check protect cookie-authenticated state-changing auth routes.
+6. **Mobile Secure Storage:** Mobile access and refresh tokens are persisted exclusively via `expo-secure-store` (iOS Keychain / Android Keystore).
+7. **Rate Limiting:** Redis-backed (with automatic in-memory fallback) rate limits protect `/auth/login`, `/auth/register`, and `/auth/refresh`, returning `429 RATE_LIMIT_EXCEEDED` with `Retry-After`.
 
 ---
 
-## 5. AI Security Requirements (Foundation in Phase 0, Assistant in Phase 6)
+## 3. Authorization & User Isolation
 
-1. **Backend-Only Execution:** All OpenAI SDK calls occur inside `apps/api/app/services/ai/`.
-2. **No Direct Database Access for AI:** The AI model never generates or runs SQL and never receives direct database credentials.
-3. **Authorized Tool-Calling Only:** Every AI tool executes through standard domain services using the calling user's verified `user_id` context.
-4. **Confirmation Gate for Consequential Actions:** Any destructive or financially/externally consequential tool action (e.g., deleting records, modifying financial transactions, sending external notifications) must declare `requires_confirmation=True` and require explicit user approval before execution.
-5. **RAG Tenant Isolation:** Future `pgvector` similarity searches must always apply a mandatory `WHERE user_id = :authenticated_user_id` predicate before vector ranking.
-6. **Graceful Degradation:** When `AI_ENABLED=false` or credentials are absent, `AIGateway` fails closed with `503 Service Unavailable` while leaving all core LifeOS features unaffected.
+- **Zero-trust user identity:** All protected endpoints derive `current_user` exclusively from verified JWT + active session via `get_auth_context` / `get_current_user`.
+- **Strict payload boundaries:** Mutating Pydantic schemas declare `ConfigDict(extra="forbid")`, rejecting any client-supplied `user_id`, `id`, `is_active`, or `password_hash`.
+- **Object-level ownership (BOLA prevention):** Session queries and revocations filter strictly by `Session.user_id == auth_ctx.user.id`, returning `404` for non-owned IDs without leaking existence.
+- **No sensitive leaks:** `UserProfileResponse` and `SessionInfoResponse` explicitly exclude `password_hash` and `refresh_token_hash`, and structured logs never record credentials or raw tokens.
+
+---
+
+## 4. AI Security Invariants (Phase 6+)
+
+- Backend-only OpenAI SDK execution (`apps/api/app/services/ai/`); AI never accesses PostgreSQL directly; all AI tools must execute through user-scoped authorized domain services with explicit confirmation gates for consequential mutations.

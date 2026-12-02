@@ -1,6 +1,6 @@
 # API Specification & Conventions — LifeOS
 
-**Document Version:** 0.1.0 (Phase 0 Foundation)  
+**Document Version:** 0.2.0 (Phase 1 Identity & Authentication)  
 **Base Prefix:** `/api/v1`  
 **OpenAPI Spec:** `GET /api/v1/openapi.json`  
 **Interactive Docs:** `/docs` (Swagger UI), `/redoc` (ReDoc)
@@ -9,106 +9,74 @@
 
 ## 1. API Design Conventions
 
-- **Versioning:** All endpoints are versioned under `/api/v1`. Breaking changes require a new major path prefix (`/api/v2`).
-- **Transport:** JSON over HTTPS (HTTP in local development), UTF-8 encoded, `snake_case` field naming across request and response payloads.
-- **Request Tracing:** Every response includes an `X-Request-ID` header (echoing a client-supplied `X-Request-ID` if present, otherwise generating a UUIDv4) correlated with structured backend logs.
-- **Validation:** All inputs and outputs are strictly validated with Pydantic v2 on the backend and Zod (`@lifeos/schemas`) on web/mobile clients.
-- **Pagination (Planned Phase 2+):** Collection endpoints will accept `page` (default `1`) and `page_size` (default `20`, max `100`) and return `{ items, total, page, page_size }`.
+- **Versioning:** All endpoints are versioned under `/api/v1`.
+- **Transport:** JSON, UTF-8 encoded, `snake_case` field naming.
+- **Request Tracing:** Every response includes `X-Request-ID`, correlated with `structlog` backend logs.
+- **Validation:** Pydantic v2 (`extra="forbid"` on mutating payloads) on backend; Zod (`@lifeos/schemas`) on web and mobile.
 
 ---
 
 ## 2. Standard Error Response Envelope
 
-All error responses (`4xx` and `5xx`) use a single consistent JSON structure enforced by `apps/api/app/core/exceptions.py`:
-
 ```json
 {
   "error": {
-    "code": "VALIDATION_ERROR",
-    "message": "Request validation failed.",
-    "request_id": "9f1d0b22-6e45-4c8d-b532-27d7b89c1a12",
-    "details": [
-      {
-        "field": "body.email",
-        "message": "value is not a valid email address",
-        "type": "value_error"
-      }
-    ]
+    "code": "INVALID_CREDENTIALS",
+    "message": "Invalid email or password.",
+    "request_id": "9f1d0b22-6e45-4c8d-b532-27d7b89c1a12"
   }
 }
 ```
 
 | HTTP Status | Typical Code | Meaning |
 | --- | --- | --- |
-| `400` | `APPLICATION_ERROR` | Domain/business rule violation |
-| `401` | `UNAUTHORIZED` *(Phase 1+)* | Missing, expired, or invalid authentication credentials |
-| `403` | `FORBIDDEN` *(Phase 1+)* | Authenticated user lacks permission for the resource |
-| `404` | `HTTP_404` / `NOT_FOUND` | Requested route or owned resource does not exist |
-| `422` | `VALIDATION_ERROR` | Pydantic request validation failure |
-| `503` | `SERVICE_UNAVAILABLE` | Downstream dependency (e.g., PostgreSQL, Redis, or disabled AI) unavailable |
-| `500` | `INTERNAL_SERVER_ERROR` | Unhandled server error (details logged server-side, never leaked to clients) |
+| `401` | `UNAUTHORIZED` / `INVALID_CREDENTIALS` / `ACCESS_TOKEN_EXPIRED` / `SESSION_REVOKED` / `REFRESH_TOKEN_REUSE_DETECTED` | Missing, invalid, expired, or revoked credentials |
+| `403` | `CSRF_VALIDATION_FAILED` / `CSRF_ORIGIN_MISMATCH` | Cookie-authenticated request failed CSRF or Origin verification |
+| `404` | `NOT_FOUND` / `SESSION_NOT_FOUND` | Route or user-owned resource does not exist |
+| `409` | `EMAIL_ALREADY_EXISTS` | Duplicate account email |
+| `422` | `VALIDATION_ERROR` | Schema or password-policy validation failure |
+| `429` | `RATE_LIMIT_EXCEEDED` | Auth endpoint rate limit exceeded (includes `Retry-After`) |
+| `503` | `SERVICE_UNAVAILABLE` | Downstream dependency unavailable |
 
 ---
 
-## 3. Implemented Phase 0 Endpoints
+## 3. Implemented Endpoints
 
-### `GET /api/v1/health`
-Application liveness probe. Confirms the FastAPI process is running.
+### 3.1 Health & Readiness
+- `GET /api/v1/health` — Application liveness check
+- `GET /api/v1/health/db` — Live PostgreSQL connectivity check (`SELECT 1`)
+- `GET /api/v1/health/ready` — Combined PostgreSQL + Redis readiness check
 
-**Response (`200 OK`):**
-```json
-{
-  "status": "ok",
-  "service": "LifeOS API",
-  "version": "0.1.0",
-  "environment": "development",
-  "ai_enabled": false,
-  "timestamp": "2026-12-02T14:55:00Z"
-}
-```
+### 3.2 Authentication (`/api/v1/auth`)
 
-### `GET /api/v1/health/db`
-PostgreSQL connectivity probe executing `SELECT 1` via async SQLAlchemy.
+| Method & Path | Auth | Rate Limited | Description |
+| --- | --- | --- | --- |
+| `POST /api/v1/auth/register` | Public | Yes | Register user + default `user_settings` + initial session (`201`) |
+| `POST /api/v1/auth/login` | Public | Yes | Authenticate via Argon2id and create session (`200`) |
+| `POST /api/v1/auth/refresh` | Refresh token (HttpOnly cookie + CSRF on Web; body on Mobile) | Yes | Rotate refresh token and issue fresh access token; revokes entire token family on reuse |
+| `POST /api/v1/auth/logout` | Bearer and/or Refresh token | No | Immediately revokes current session and clears web cookies |
+| `POST /api/v1/auth/logout-all` | Bearer (+ CSRF if cookie present) | No | Revokes all active sessions for the authenticated user |
+| `GET /api/v1/auth/me` | Bearer | No | Returns authenticated `user`, `settings`, and current `session` |
+| `GET /api/v1/auth/sessions` | Bearer | No | Lists active sessions owned by the authenticated user |
+| `DELETE /api/v1/auth/sessions/{session_id}` | Bearer | No | Revokes a specific session owned strictly by the authenticated user (`404` otherwise) |
 
-**Response (`200 OK` when connected, `503 Service Unavailable` when disconnected):**
-```json
-{
-  "status": "ok",
-  "database": {
-    "status": "connected",
-    "latency_ms": 1.84,
-    "detail": null
-  },
-  "timestamp": "2026-12-02T14:55:00Z"
-}
-```
+### 3.3 Users & Settings (`/api/v1/users`)
 
-### `GET /api/v1/health/ready`
-Full infrastructure readiness probe checking both PostgreSQL and Redis.
-
-**Response (`200 OK` when both connected, `503 Service Unavailable` if degraded or down):**
-```json
-{
-  "status": "ok",
-  "database": {
-    "status": "connected",
-    "latency_ms": 1.84,
-    "detail": null
-  },
-  "redis": {
-    "status": "connected",
-    "latency_ms": 0.62,
-    "detail": null
-  },
-  "timestamp": "2026-12-02T14:55:00Z"
-}
-```
+| Method & Path | Auth | Description |
+| --- | --- | --- |
+| `GET /api/v1/users/me` | Bearer | Retrieve current user profile and settings |
+| `PATCH /api/v1/users/me` | Bearer | Update current user's `full_name` and/or `avatar_url` |
+| `GET /api/v1/users/me/settings` | Bearer | Retrieve current user's preferences |
+| `PATCH /api/v1/users/me/settings` | Bearer | Update `theme_mode`, `timezone`, `locale`, `week_starts_on`, and notification toggles |
 
 ---
 
-## 4. Planned Authentication Strategy (Phase 1 — Not Yet Implemented)
+## 4. Client Transport Contract (Web vs Mobile)
 
-- **Access & Refresh Tokens:** Short-lived signed JWT access tokens (`Authorization: Bearer <token>`) paired with rotating, server-tracked refresh tokens.
-- **Web Storage:** HttpOnly, Secure, SameSite cookies for refresh tokens to mitigate XSS token theft.
-- **Mobile Storage:** Encrypted native keychain/keystore storage via `expo-secure-store` (wrapper already prepared in `apps/mobile/src/services/storage.ts`).
-- **Client Hook:** `@lifeos/api-client` already exposes an optional `getAccessToken` callback to attach `Authorization` headers cleanly once Phase 1 lands.
+- **Web (`X-Client-Type: web`):**
+  - `access_token` returned in JSON and held strictly in JS memory (never `localStorage`).
+  - `refresh_token` omitted from JSON body and stored exclusively in `HttpOnly`, `SameSite=Lax` (`Secure=true` in prod) cookie `lifeos_refresh_token` scoped to `/api/v1/auth`.
+  - Double-submit CSRF cookie `lifeos_csrf_token` must be echoed via `X-CSRF-Token` header on cookie-authenticated `POST` requests.
+- **Mobile (`X-Client-Type: mobile`):**
+  - `access_token` and `refresh_token` returned in JSON and stored in encrypted native storage via `expo-secure-store`.
+  - Mobile sends `refresh_token` in JSON body for `/auth/refresh` and `/auth/logout`.

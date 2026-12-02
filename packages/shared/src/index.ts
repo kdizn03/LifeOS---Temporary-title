@@ -7,6 +7,9 @@ export const APP_TAGLINE = "Your Life, Organized." as const;
 export const API_VERSION = "v1" as const;
 export const API_V1_PATH = "/api/v1" as const;
 export const THEME_STORAGE_KEY = "lifeos.theme.preference" as const;
+export const ACCESS_TOKEN_STORAGE_KEY = "lifeos.auth.access_token" as const;
+export const REFRESH_TOKEN_STORAGE_KEY = "lifeos.auth.refresh_token" as const;
+export const CSRF_COOKIE_NAME = "lifeos_csrf_token" as const;
 
 export const PLANNED_MODULES = [
   { id: "tasks", label: "Tasks", phase: "Phase 2" },

@@ -12,14 +12,15 @@
 - Docker Compose local PostgreSQL (`pgvector`) + Redis infrastructure.
 - Initial testing foundations (Pytest, HTTPX, Vitest, Playwright) and comprehensive architecture docs.
 
-## Phase 1 — Identity, Authentication & User Profiles *(Next)*
-- User registration, login, logout, password reset, and refresh token rotation.
-- FastAPI auth dependency & ownership isolation guardrails (`app/modules/auth`).
-- First Alembic migrations (`users`, `user_sessions`, `user_preferences`).
-- Web & Mobile authentication flows using React Hook Form + Zod (`expo-secure-store` on mobile, HttpOnly cookies/session strategy on web).
-- Synced user preferences (including Burgundy Luxe theme mode and timezone).
+## Phase 1 — Identity, Authentication & User Profiles *(Completed)*
+- User registration, login, logout, logout-all, and Argon2id password hashing.
+- Short-lived HS256 JWT access tokens with live session validation, SHA-256 refresh token rotation, and reuse family revocation.
+- Redis-backed authentication rate limiting and Web double-submit CSRF + HttpOnly refresh cookie protection.
+- Reversible Alembic migration `0001_phase1_identity_auth` (`users`, `user_settings`, `sessions`).
+- User profile & settings endpoints (`/api/v1/users/me`, `/api/v1/users/me/settings`) with strict ownership isolation.
+- Web (`/login`, `/register`, `/settings`, `AuthProvider`, `ProtectedRoute`) and Mobile (`(auth)` / `(app)` Expo Router groups, `expo-secure-store`, automatic session refresh) integration with synced Burgundy Luxe theme preferences.
 
-## Phase 2 — Productivity: Tasks & Calendar
+## Phase 2 — Productivity: Tasks & Calendar *(Next)*
 - Projects, tasks, subtasks, due dates, priorities, recurrence, and filters.
 - Calendar events, time-blocking, day/week/month views, and task-calendar linkage.
 - Cross-platform offline-tolerant caching patterns via TanStack Query.

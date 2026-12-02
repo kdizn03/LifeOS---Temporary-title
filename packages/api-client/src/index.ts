@@ -1,25 +1,51 @@
 import {
   apiErrorEnvelopeSchema,
+  authTokenResponseSchema,
+  currentAuthResponseSchema,
   databaseHealthResponseSchema,
   healthResponseSchema,
+  messageResponseSchema,
   readinessResponseSchema,
+  sessionListResponseSchema,
+  userProfileSchema,
+  userSettingsSchema,
+  userWithSettingsResponseSchema,
 } from "@lifeos/schemas";
 import { API_V1_PATH, stripTrailingSlash } from "@lifeos/shared";
 import type {
   ApiErrorDetail,
+  AuthTokenResponse,
+  ClientType,
+  CurrentAuthResponse,
   DatabaseHealthResponse,
   HealthResponse,
+  LoginRequest,
+  LogoutRequest,
+  MessageResponse,
   ReadinessResponse,
+  RefreshRequest,
+  RegisterRequest,
+  SessionListResponse,
+  UpdateProfileRequest,
+  UpdateUserSettingsRequest,
+  UserProfile,
+  UserSettings,
+  UserWithSettingsResponse,
 } from "@lifeos/types";
 import type { z } from "zod";
 
 export interface ApiClientConfig {
   baseUrl: string;
   timeoutMs?: number;
-  /**
-   * Reserved for Phase 1 authentication. Supplies a bearer token per request when configured.
-   */
+  clientType?: ClientType;
+  credentials?: RequestCredentials;
   getAccessToken?: () => Promise<string | null> | string | null;
+  getCsrfToken?: () => string | null;
+  /**
+   * Optional single-flight refresh handler invoked automatically when a protected request
+   * receives 401 Unauthorized. Returns a newly issued access token or null if session expired.
+   */
+  onUnauthorizedRefresh?: () => Promise<string | null>;
   defaultHeaders?: Record<string, string>;
 }
 
@@ -45,16 +71,31 @@ export class ApiClientError extends Error {
   }
 }
 
+interface InternalRequestOptions<T> extends RequestInit {
+  schema?: z.ZodType<T>;
+  skipAuthRefresh?: boolean;
+  includeCsrf?: boolean;
+}
+
 export class LifeOSApiClient {
   private readonly baseUrl: string;
   private readonly timeoutMs: number;
+  private readonly clientType: ClientType;
+  private readonly credentials?: RequestCredentials;
   private readonly getAccessToken?: ApiClientConfig["getAccessToken"];
+  private readonly getCsrfToken?: ApiClientConfig["getCsrfToken"];
+  private readonly onUnauthorizedRefresh?: ApiClientConfig["onUnauthorizedRefresh"];
   private readonly defaultHeaders: Record<string, string>;
+  private activeRefreshPromise: Promise<string | null> | null = null;
 
   constructor(config: ApiClientConfig) {
     this.baseUrl = stripTrailingSlash(config.baseUrl);
     this.timeoutMs = config.timeoutMs ?? 10_000;
+    this.clientType = config.clientType ?? "web";
+    this.credentials = config.credentials;
     this.getAccessToken = config.getAccessToken;
+    this.getCsrfToken = config.getCsrfToken;
+    this.onUnauthorizedRefresh = config.onUnauthorizedRefresh;
     this.defaultHeaders = config.defaultHeaders ?? {};
   }
 
@@ -62,16 +103,41 @@ export class LifeOSApiClient {
     return this.baseUrl;
   }
 
-  public async request<T>(
+  private async runSingleFlightRefresh(): Promise<string | null> {
+    if (!this.onUnauthorizedRefresh) {
+      return null;
+    }
+    if (!this.activeRefreshPromise) {
+      this.activeRefreshPromise = this.onUnauthorizedRefresh().finally(() => {
+        this.activeRefreshPromise = null;
+      });
+    }
+    return this.activeRefreshPromise;
+  }
+
+  public async request<T>(path: string, options: InternalRequestOptions<T> = {}): Promise<T> {
+    return this.executeRequest(path, options, false);
+  }
+
+  private async executeRequest<T>(
     path: string,
-    options: RequestInit & { schema?: z.ZodType<T> } = {},
+    options: InternalRequestOptions<T>,
+    isRetry: boolean,
   ): Promise<T> {
-    const { schema, headers: customHeaders, ...init } = options;
+    const {
+      schema,
+      headers: customHeaders,
+      skipAuthRefresh = false,
+      includeCsrf = false,
+      ...init
+    } = options;
+
     const normalizedPath = path.startsWith("/") ? path : `/${path}`;
     const url = `${this.baseUrl}${API_V1_PATH}${normalizedPath}`;
 
     const headers = new Headers({
       Accept: "application/json",
+      "X-Client-Type": this.clientType,
       ...this.defaultHeaders,
     });
 
@@ -85,10 +151,19 @@ export class LifeOSApiClient {
       });
     }
 
-    if (this.getAccessToken) {
+    if (this.getAccessToken && !headers.has("Authorization")) {
       const token = await this.getAccessToken();
       if (token) {
         headers.set("Authorization", `Bearer ${token}`);
+      }
+    }
+
+    const method = (init.method ?? "GET").toUpperCase();
+    const isStateChanging = method !== "GET" && method !== "HEAD" && method !== "OPTIONS";
+    if ((includeCsrf || isStateChanging) && this.getCsrfToken && !headers.has("X-CSRF-Token")) {
+      const csrf = this.getCsrfToken();
+      if (csrf) {
+        headers.set("X-CSRF-Token", csrf);
       }
     }
 
@@ -98,9 +173,19 @@ export class LifeOSApiClient {
     try {
       const response = await fetch(url, {
         ...init,
+        credentials: init.credentials ?? this.credentials,
         headers,
         signal: init.signal ?? controller.signal,
       });
+
+      if (response.status === 401 && !isRetry && !skipAuthRefresh && this.onUnauthorizedRefresh) {
+        const refreshedToken = await this.runSingleFlightRefresh();
+        if (refreshedToken) {
+          const retryHeaders = new Headers(customHeaders);
+          retryHeaders.set("Authorization", `Bearer ${refreshedToken}`);
+          return this.executeRequest(path, { ...options, headers: retryHeaders }, true);
+        }
+      }
 
       const contentType = response.headers.get("content-type") ?? "";
       const isJson = contentType.includes("application/json");
@@ -153,10 +238,13 @@ export class LifeOSApiClient {
     }
   }
 
+  /* ------------------------------ Health -------------------------------- */
+
   public getHealth(): Promise<HealthResponse> {
     return this.request("/health", {
       method: "GET",
       schema: healthResponseSchema,
+      skipAuthRefresh: true,
     });
   }
 
@@ -164,6 +252,7 @@ export class LifeOSApiClient {
     return this.request("/health/db", {
       method: "GET",
       schema: databaseHealthResponseSchema,
+      skipAuthRefresh: true,
     });
   }
 
@@ -171,6 +260,108 @@ export class LifeOSApiClient {
     return this.request("/health/ready", {
       method: "GET",
       schema: readinessResponseSchema,
+      skipAuthRefresh: true,
+    });
+  }
+
+  /* --------------------------- Authentication --------------------------- */
+
+  public register(payload: RegisterRequest): Promise<AuthTokenResponse> {
+    return this.request("/auth/register", {
+      method: "POST",
+      body: JSON.stringify(payload),
+      schema: authTokenResponseSchema,
+      skipAuthRefresh: true,
+    });
+  }
+
+  public login(payload: LoginRequest): Promise<AuthTokenResponse> {
+    return this.request("/auth/login", {
+      method: "POST",
+      body: JSON.stringify(payload),
+      schema: authTokenResponseSchema,
+      skipAuthRefresh: true,
+    });
+  }
+
+  public refresh(payload?: RefreshRequest): Promise<AuthTokenResponse> {
+    return this.request("/auth/refresh", {
+      method: "POST",
+      body: payload ? JSON.stringify(payload) : undefined,
+      schema: authTokenResponseSchema,
+      skipAuthRefresh: true,
+      includeCsrf: true,
+    });
+  }
+
+  public logout(payload?: LogoutRequest): Promise<MessageResponse> {
+    return this.request("/auth/logout", {
+      method: "POST",
+      body: payload ? JSON.stringify(payload) : undefined,
+      schema: messageResponseSchema,
+      skipAuthRefresh: true,
+      includeCsrf: true,
+    });
+  }
+
+  public logoutAll(): Promise<MessageResponse> {
+    return this.request("/auth/logout-all", {
+      method: "POST",
+      schema: messageResponseSchema,
+      includeCsrf: true,
+    });
+  }
+
+  public getMe(): Promise<CurrentAuthResponse> {
+    return this.request("/auth/me", {
+      method: "GET",
+      schema: currentAuthResponseSchema,
+    });
+  }
+
+  public listSessions(): Promise<SessionListResponse> {
+    return this.request("/auth/sessions", {
+      method: "GET",
+      schema: sessionListResponseSchema,
+    });
+  }
+
+  public revokeSession(sessionId: string): Promise<MessageResponse> {
+    return this.request(`/auth/sessions/${encodeURIComponent(sessionId)}`, {
+      method: "DELETE",
+      schema: messageResponseSchema,
+    });
+  }
+
+  /* ------------------------- Profile & Settings ------------------------- */
+
+  public getUserProfile(): Promise<UserWithSettingsResponse> {
+    return this.request("/users/me", {
+      method: "GET",
+      schema: userWithSettingsResponseSchema,
+    });
+  }
+
+  public updateUserProfile(payload: UpdateProfileRequest): Promise<UserProfile> {
+    return this.request("/users/me", {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+      schema: userProfileSchema,
+    });
+  }
+
+  public getUserSettings(): Promise<UserSettings> {
+    return this.request("/users/me/settings", {
+      method: "GET",
+      schema: userSettingsSchema,
+    });
+  }
+
+  public updateUserSettings(payload: UpdateUserSettingsRequest): Promise<UserSettings> {
+    return this.request("/users/me/settings", {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+      schema: userSettingsSchema,
     });
   }
 }

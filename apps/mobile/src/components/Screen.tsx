@@ -1,15 +1,23 @@
 import type { ReactNode } from "react";
-import { ScrollView, StyleSheet, View, type ViewStyle } from "react-native";
+import { RefreshControl, ScrollView, StyleSheet, View, type ViewStyle } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useTheme } from "@/theme/ThemeProvider";
 
 interface ScreenProps {
   children: ReactNode;
   scroll?: boolean;
+  refreshing?: boolean;
+  onRefresh?: () => void;
   style?: ViewStyle;
 }
 
-export function Screen({ children, scroll = true, style }: ScreenProps) {
+export function Screen({
+  children,
+  scroll = true,
+  refreshing = false,
+  onRefresh,
+  style,
+}: ScreenProps) {
   const { colors, spacing } = useTheme();
 
   if (scroll) {
@@ -24,6 +32,15 @@ export function Screen({ children, scroll = true, style }: ScreenProps) {
             },
             style,
           ]}
+          refreshControl={
+            onRefresh ? (
+              <RefreshControl
+                refreshing={refreshing}
+                onRefresh={onRefresh}
+                tintColor={colors.primary}
+              />
+            ) : undefined
+          }
           showsVerticalScrollIndicator={false}
         >
           {children}

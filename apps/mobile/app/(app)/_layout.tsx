@@ -4,9 +4,6 @@ import { Screen } from "@/components/Screen";
 import { useAuth } from "@/providers/AuthProvider";
 import { useTheme } from "@/theme/ThemeProvider";
 
-/**
- * Protected navigation group: redirects unauthenticated users to /(auth)/login.
- */
 export default function ProtectedAppLayout() {
   const { status, isAuthenticated } = useAuth();
   const { colors } = useTheme();
@@ -34,7 +31,13 @@ export default function ProtectedAppLayout() {
         contentStyle: { backgroundColor: colors.background },
       }}
     >
-      <Stack.Screen name="index" options={{ title: "LifeOS" }} />
+      <Stack.Screen name="index" options={{ title: "Dashboard" }} />
+      <Stack.Screen name="tasks/index" options={{ title: "Tasks" }} />
+      <Stack.Screen name="tasks/[taskId]" options={{ title: "Task Details" }} />
+      <Stack.Screen name="projects/index" options={{ title: "Projects" }} />
+      <Stack.Screen name="projects/[projectId]" options={{ title: "Project Details" }} />
+      <Stack.Screen name="calendar" options={{ title: "Calendar" }} />
+      <Stack.Screen name="reminders" options={{ title: "Reminders" }} />
       <Stack.Screen name="settings" options={{ title: "Account & Settings" }} />
     </Stack>
   );

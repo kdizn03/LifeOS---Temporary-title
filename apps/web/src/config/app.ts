@@ -6,6 +6,6 @@ export const appConfig = {
   tagline: APP_TAGLINE,
   environment: env.NEXT_PUBLIC_APP_ENV,
   apiBaseUrl: env.NEXT_PUBLIC_API_BASE_URL,
-  phase: "Phase 1 — Identity & Authentication",
+  phase: "Phase 2 — Productivity",
   plannedModules: PLANNED_MODULES,
 } as const;

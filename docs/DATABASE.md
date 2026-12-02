@@ -1,20 +1,25 @@
 # Database Architecture — LifeOS
 
-**Document Version:** 0.2.0 (Phase 1 Identity & Authentication)  
+**Document Version:** 0.3.0 (Phase 2 Productivity)  
 **Database Engine:** PostgreSQL 16 (`pgvector/pgvector:pg16`, local host port `5433` → container `5432`)  
 **ORM & Migrations:** SQLAlchemy 2.x (Async + `asyncpg`) and Alembic
 
 ---
 
-## 1. Current Implementation State (Phase 1)
+## 1. Current Implementation State (Phases 1 & 2)
 
 - PostgreSQL 16 runs via Docker Compose with `pgcrypto` and `vector` (`pgvector`) extensions enabled by `infrastructure/postgres/init.sql`.
-- Reversible Alembic migration `0001_phase1_identity_auth` (`apps/api/app/db/migrations/versions/20261203_0001_phase1_identity_auth.py`) creates the three Phase 1 identity tables:
-  1. **`users`** (`apps/api/app/modules/users/models.py`): UUID PK, unique lowercase indexed `email`, Argon2id `password_hash`, `full_name`, `avatar_url`, `is_active`, `email_verified`, `last_login_at`, UTC `created_at` / `updated_at`.
-  2. **`user_settings`** (`apps/api/app/modules/users/models.py`): UUID PK, unique indexed `user_id` FK → `users.id` (`ON DELETE CASCADE`), `theme_mode` (`CHECK IN ('light','dark','system')`), `timezone`, `locale`, `week_starts_on` (`CHECK 0..6`), `email_notifications_enabled`, `push_notifications_enabled`, UTC timestamps.
-  3. **`sessions`** (`apps/api/app/modules/auth/models.py`): UUID PK, indexed `user_id` FK → `users.id` (`ON DELETE CASCADE`), indexed `token_family_id`, unique indexed SHA-256 `refresh_token_hash`, `replaced_by_session_id` self-FK (`ON DELETE SET NULL`), `client_type` (`CHECK IN ('web','mobile')`), `user_agent`, `ip_address`, indexed `expires_at`, `last_used_at`, indexed `revoked_at`, `revocation_reason`, composite index `ix_sessions_user_id_revoked_at`, UTC timestamps.
+- **Migration `0001_phase1_identity_auth`** creates `users`, `user_settings`, and `sessions`.
+- **Migration `0002_phase2_productivity`** (`apps/api/app/db/migrations/versions/20261203_0002_phase2_productivity.py`, reversible) creates:
+  - `categories` (unique `(user_id, lower(name))` functional index)
+  - `tags` (unique `(user_id, lower(name))` functional index)
+  - `projects` (`status` check constraint, `archived_at`, indexed `user_id`/`status`/`due_date`)
+  - `tasks` (`status`/`priority`/`no_self_parent` checks, FK to `projects`, `categories`, self-FK `parent_task_id` CASCADE, `archived_at`, `completed_at`, `position`)
+  - `task_tags` (composite PK `(task_id, tag_id)` with CASCADE)
+  - `calendar_events` (`end_at >= start_at` check, optional `project_id`/`task_id` FKs, range index `(user_id, start_at, end_at)`)
+  - `reminders` (`status` check `pending|completed|dismissed`, optional `task_id`/`event_id` CASCADE FKs, `(user_id, status, remind_at)` index)
 
-> **Scope Note:** Productivity, finance, notes, documents, reminders, and AI tables documented below are planned for Phases 2–6 and do not exist yet.
+> **Scope Note:** Finance, notes, documents, and AI tables remain planned for Phases 3–6 and do not exist yet.
 
 ---
 

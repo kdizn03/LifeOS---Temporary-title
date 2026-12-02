@@ -38,7 +38,7 @@ export default function RegisterPage() {
 
   useEffect(() => {
     if (isAuthenticated) {
-      router.replace("/settings");
+      router.replace("/dashboard");
     }
   }, [isAuthenticated, router]);
 
@@ -46,7 +46,7 @@ export default function RegisterPage() {
     setServerError(null);
     try {
       await registerAccount(values);
-      router.replace("/settings");
+      router.replace("/dashboard");
     } catch (error) {
       if (error instanceof ApiClientError) {
         setServerError(error.message);

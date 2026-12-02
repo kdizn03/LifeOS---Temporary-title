@@ -3,7 +3,21 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
-import { Layers, LogIn, LogOut, Menu, Settings, UserPlus, X } from "lucide-react";
+import {
+  Bell,
+  Calendar,
+  CheckSquare,
+  FolderKanban,
+  Layers,
+  LayoutDashboard,
+  LogIn,
+  LogOut,
+  Menu,
+  Settings,
+  Tags,
+  UserPlus,
+  X,
+} from "lucide-react";
 import { appConfig } from "@/config/app";
 import { Button } from "@/components/ui/button";
 import { ThemeToggle } from "@/components/theme/theme-toggle";
@@ -13,6 +27,10 @@ import { cn } from "@/lib/utils";
 interface AppShellProps {
   children: ReactNode;
 }
+
+const UPCOMING_MODULES = appConfig.plannedModules.filter(
+  (m) => m.id !== "tasks" && m.id !== "calendar" && m.id !== "reminders",
+);
 
 export function AppShell({ children }: AppShellProps) {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
@@ -40,10 +58,12 @@ export function AppShell({ children }: AppShellProps) {
         : "text-sidebar-foreground/80 hover:bg-sidebar-accent/60 hover:text-sidebar-foreground",
     );
 
+  const isPrefix = (base: string) => pathname === base || pathname.startsWith(`${base}/`);
+
   const sidebarContent = (
     <div className="flex h-full flex-col bg-sidebar text-sidebar-foreground">
       <div className="flex items-center justify-between border-b border-sidebar-border px-5 py-5">
-        <Link href="/" onClick={() => setMobileNavOpen(false)}>
+        <Link href={isAuthenticated ? "/dashboard" : "/"} onClick={() => setMobileNavOpen(false)}>
           <p className="text-lg font-semibold tracking-tight text-sidebar-foreground">
             {appConfig.name}
           </p>
@@ -60,9 +80,57 @@ export function AppShell({ children }: AppShellProps) {
       </div>
 
       <nav aria-label="Primary navigation" className="flex-1 overflow-y-auto px-3 py-5">
+        {isAuthenticated ? (
+          <div className="mb-6 space-y-1">
+            <p className="mb-2 px-2 text-[11px] font-medium uppercase tracking-wider text-sidebar-muted">
+              Productivity
+            </p>
+            <Link
+              href="/dashboard"
+              onClick={() => setMobileNavOpen(false)}
+              className={navLinkClass(pathname === "/dashboard")}
+            >
+              <LayoutDashboard className="h-4 w-4 text-champagne" aria-hidden="true" />
+              <span>Dashboard</span>
+            </Link>
+            <Link
+              href="/tasks"
+              onClick={() => setMobileNavOpen(false)}
+              className={navLinkClass(isPrefix("/tasks"))}
+            >
+              <CheckSquare className="h-4 w-4 text-champagne" aria-hidden="true" />
+              <span>Tasks</span>
+            </Link>
+            <Link
+              href="/projects"
+              onClick={() => setMobileNavOpen(false)}
+              className={navLinkClass(isPrefix("/projects"))}
+            >
+              <FolderKanban className="h-4 w-4 text-champagne" aria-hidden="true" />
+              <span>Projects</span>
+            </Link>
+            <Link
+              href="/calendar"
+              onClick={() => setMobileNavOpen(false)}
+              className={navLinkClass(pathname === "/calendar")}
+            >
+              <Calendar className="h-4 w-4 text-champagne" aria-hidden="true" />
+              <span>Calendar</span>
+            </Link>
+            <Link
+              href="/reminders"
+              onClick={() => setMobileNavOpen(false)}
+              className={navLinkClass(pathname === "/reminders")}
+            >
+              <Bell className="h-4 w-4 text-champagne" aria-hidden="true" />
+              <span>Reminders</span>
+            </Link>
+          </div>
+        ) : null}
+
         <div className="mb-6 space-y-1">
           <p className="mb-2 px-2 text-[11px] font-medium uppercase tracking-wider text-sidebar-muted">
-            Workspace
+            {isAuthenticated ? "Configuration" : "Workspace"}
           </p>
           <Link
             href="/"
@@ -74,14 +142,24 @@ export function AppShell({ children }: AppShellProps) {
           </Link>
 
           {isAuthenticated ? (
-            <Link
-              href="/settings"
-              onClick={() => setMobileNavOpen(false)}
-              className={navLinkClass(pathname === "/settings")}
-            >
-              <Settings className="h-4 w-4 text-champagne" aria-hidden="true" />
-              <span>Account &amp; Settings</span>
-            </Link>
+            <>
+              <Link
+                href="/settings/categories"
+                onClick={() => setMobileNavOpen(false)}
+                className={navLinkClass(pathname === "/settings/categories")}
+              >
+                <Tags className="h-4 w-4 text-champagne" aria-hidden="true" />
+                <span>Categories &amp; Tags</span>
+              </Link>
+              <Link
+                href="/settings"
+                onClick={() => setMobileNavOpen(false)}
+                className={navLinkClass(pathname === "/settings")}
+              >
+                <Settings className="h-4 w-4 text-champagne" aria-hidden="true" />
+                <span>Account &amp; Settings</span>
+              </Link>
+            </>
           ) : (
             <>
               <Link
@@ -106,13 +184,13 @@ export function AppShell({ children }: AppShellProps) {
 
         <div>
           <p className="mb-2 px-2 text-[11px] font-medium uppercase tracking-wider text-sidebar-muted">
-            Planned Modules
+            Upcoming Modules
           </p>
           <ul className="space-y-1">
-            {appConfig.plannedModules.map((mod) => (
+            {UPCOMING_MODULES.map((mod) => (
               <li
                 key={mod.id}
-                className="flex items-center justify-between rounded-md px-3 py-2 text-sm text-sidebar-foreground/70"
+                className="flex items-center justify-between rounded-md px-3 py-2 text-sm text-sidebar-foreground/65"
               >
                 <span>{mod.label}</span>
                 <span className="text-[11px] text-sidebar-muted">{mod.phase}</span>
@@ -151,12 +229,10 @@ export function AppShell({ children }: AppShellProps) {
 
   return (
     <div className="flex min-h-screen bg-background text-foreground">
-      {/* Desktop Sidebar */}
       <aside className="hidden w-64 shrink-0 border-r border-border lg:block">
         {sidebarContent}
       </aside>
 
-      {/* Mobile Drawer */}
       {mobileNavOpen ? (
         <div className="fixed inset-0 z-50 flex lg:hidden" role="dialog" aria-modal="true">
           <div
@@ -168,7 +244,6 @@ export function AppShell({ children }: AppShellProps) {
         </div>
       ) : null}
 
-      {/* Main Content Area */}
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-border bg-card px-4 sm:px-6 lg:px-8">
           <div className="flex items-center gap-3">
@@ -208,7 +283,7 @@ export function AppShell({ children }: AppShellProps) {
           </div>
         </header>
 
-        <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-8 sm:px-6 lg:px-8">
+        <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6 lg:px-8">
           {children}
         </main>
       </div>

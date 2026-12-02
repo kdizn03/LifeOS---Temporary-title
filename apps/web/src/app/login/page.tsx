@@ -26,7 +26,7 @@ function LoginFormContent() {
   const { login, isAuthenticated } = useAuth();
   const [serverError, setServerError] = useState<string | null>(null);
 
-  const nextPath = searchParams.get("next") || "/settings";
+  const nextPath = searchParams.get("next") || "/dashboard";
 
   const {
     register,

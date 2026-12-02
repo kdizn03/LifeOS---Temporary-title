@@ -20,12 +20,12 @@
 - User profile & settings endpoints (`/api/v1/users/me`, `/api/v1/users/me/settings`) with strict ownership isolation.
 - Web (`/login`, `/register`, `/settings`, `AuthProvider`, `ProtectedRoute`) and Mobile (`(auth)` / `(app)` Expo Router groups, `expo-secure-store`, automatic session refresh) integration with synced Burgundy Luxe theme preferences.
 
-## Phase 2 — Productivity: Tasks & Calendar *(Next)*
-- Projects, tasks, subtasks, due dates, priorities, recurrence, and filters.
-- Calendar events, time-blocking, day/week/month views, and task-calendar linkage.
-- Cross-platform offline-tolerant caching patterns via TanStack Query.
+## Phase 2 — Productivity: Tasks, Projects, Calendar, Reminders & Dashboard *(Completed)*
+- Reversible Alembic migration `0002_phase2_productivity` creating `categories`, `tags`, `projects`, `tasks`, `task_tags`, `calendar_events`, and `reminders`.
+- Full user-scoped `/api/v1` productivity endpoints with multi-hop subtask cycle prevention, case-insensitive duplicate category/tag protection, relationship ownership validation, date-range calendar feed, reminder status transitions, and productivity dashboard aggregation (zero AI dependency).
+- Web productivity pages (`/dashboard`, `/tasks`, `/tasks/[taskId]`, `/projects`, `/projects/[projectId]`, `/calendar`, `/reminders`, `/settings/categories`) and Mobile Expo Router screens (`Dashboard`, `Tasks`, `Task Details`, `Projects`, `Project Details`, `Calendar`, `Reminders`).
 
-## Phase 3 — Personal Finance Management
+## Phase 3 — Personal Finance Management *(Next)*
 - Financial accounts, categories, income/expense transactions, and monthly budgets.
 - Recurring bills and decimal-exact aggregation queries (`NUMERIC(14, 2)`).
 - Cashflow and budget progress views across Web and Mobile.

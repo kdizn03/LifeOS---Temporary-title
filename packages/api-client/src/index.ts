@@ -1,12 +1,27 @@
 import {
   apiErrorEnvelopeSchema,
   authTokenResponseSchema,
+  calendarEventListResponseSchema,
+  calendarEventSchema,
+  calendarFeedResponseSchema,
+  categoryListResponseSchema,
+  categorySchema,
   currentAuthResponseSchema,
+  dashboardSummarySchema,
   databaseHealthResponseSchema,
   healthResponseSchema,
   messageResponseSchema,
+  projectListResponseSchema,
+  projectSchema,
   readinessResponseSchema,
+  reminderListResponseSchema,
+  reminderSchema,
   sessionListResponseSchema,
+  tagListResponseSchema,
+  tagSchema,
+  taskDetailSchema,
+  taskListResponseSchema,
+  taskSchema,
   userProfileSchema,
   userSettingsSchema,
   userWithSettingsResponseSchema,
@@ -15,17 +30,48 @@ import { API_V1_PATH, stripTrailingSlash } from "@lifeos/shared";
 import type {
   ApiErrorDetail,
   AuthTokenResponse,
+  CalendarEvent,
+  CalendarEventCreateRequest,
+  CalendarEventListResponse,
+  CalendarEventUpdateRequest,
+  CalendarFeedResponse,
+  Category,
+  CategoryCreateRequest,
+  CategoryListResponse,
+  CategoryUpdateRequest,
   ClientType,
   CurrentAuthResponse,
+  DashboardSummary,
   DatabaseHealthResponse,
   HealthResponse,
   LoginRequest,
   LogoutRequest,
   MessageResponse,
+  Project,
+  ProjectCreateRequest,
+  ProjectListResponse,
+  ProjectStatus,
+  ProjectUpdateRequest,
   ReadinessResponse,
   RefreshRequest,
   RegisterRequest,
+  Reminder,
+  ReminderCreateRequest,
+  ReminderListResponse,
+  ReminderStatus,
+  ReminderUpdateRequest,
   SessionListResponse,
+  Tag,
+  TagCreateRequest,
+  TagListResponse,
+  TagUpdateRequest,
+  Task,
+  TaskCreateRequest,
+  TaskDetail,
+  TaskListQuery,
+  TaskListResponse,
+  TaskStatus,
+  TaskUpdateRequest,
   UpdateProfileRequest,
   UpdateUserSettingsRequest,
   UserProfile,
@@ -41,10 +87,6 @@ export interface ApiClientConfig {
   credentials?: RequestCredentials;
   getAccessToken?: () => Promise<string | null> | string | null;
   getCsrfToken?: () => string | null;
-  /**
-   * Optional single-flight refresh handler invoked automatically when a protected request
-   * receives 401 Unauthorized. Returns a newly issued access token or null if session expired.
-   */
   onUnauthorizedRefresh?: () => Promise<string | null>;
   defaultHeaders?: Record<string, string>;
 }
@@ -75,6 +117,17 @@ interface InternalRequestOptions<T> extends RequestInit {
   schema?: z.ZodType<T>;
   skipAuthRefresh?: boolean;
   includeCsrf?: boolean;
+}
+
+function buildQueryString(params: Record<string, string | number | boolean | undefined | null>): string {
+  const sp = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value !== undefined && value !== null && value !== "") {
+      sp.set(key, String(value));
+    }
+  }
+  const qs = sp.toString();
+  return qs ? `?${qs}` : "";
 }
 
 export class LifeOSApiClient {
@@ -313,17 +366,11 @@ export class LifeOSApiClient {
   }
 
   public getMe(): Promise<CurrentAuthResponse> {
-    return this.request("/auth/me", {
-      method: "GET",
-      schema: currentAuthResponseSchema,
-    });
+    return this.request("/auth/me", { method: "GET", schema: currentAuthResponseSchema });
   }
 
   public listSessions(): Promise<SessionListResponse> {
-    return this.request("/auth/sessions", {
-      method: "GET",
-      schema: sessionListResponseSchema,
-    });
+    return this.request("/auth/sessions", { method: "GET", schema: sessionListResponseSchema });
   }
 
   public revokeSession(sessionId: string): Promise<MessageResponse> {
@@ -336,10 +383,7 @@ export class LifeOSApiClient {
   /* ------------------------- Profile & Settings ------------------------- */
 
   public getUserProfile(): Promise<UserWithSettingsResponse> {
-    return this.request("/users/me", {
-      method: "GET",
-      schema: userWithSettingsResponseSchema,
-    });
+    return this.request("/users/me", { method: "GET", schema: userWithSettingsResponseSchema });
   }
 
   public updateUserProfile(payload: UpdateProfileRequest): Promise<UserProfile> {
@@ -351,10 +395,7 @@ export class LifeOSApiClient {
   }
 
   public getUserSettings(): Promise<UserSettings> {
-    return this.request("/users/me/settings", {
-      method: "GET",
-      schema: userSettingsSchema,
-    });
+    return this.request("/users/me/settings", { method: "GET", schema: userSettingsSchema });
   }
 
   public updateUserSettings(payload: UpdateUserSettingsRequest): Promise<UserSettings> {
@@ -362,6 +403,315 @@ export class LifeOSApiClient {
       method: "PATCH",
       body: JSON.stringify(payload),
       schema: userSettingsSchema,
+    });
+  }
+
+  /* ---------------------- Phase 2: Categories & Tags -------------------- */
+
+  public listCategories(): Promise<CategoryListResponse> {
+    return this.request("/categories", { method: "GET", schema: categoryListResponseSchema });
+  }
+
+  public createCategory(payload: CategoryCreateRequest): Promise<Category> {
+    return this.request("/categories", {
+      method: "POST",
+      body: JSON.stringify(payload),
+      schema: categorySchema,
+    });
+  }
+
+  public updateCategory(categoryId: string, payload: CategoryUpdateRequest): Promise<Category> {
+    return this.request(`/categories/${encodeURIComponent(categoryId)}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+      schema: categorySchema,
+    });
+  }
+
+  public deleteCategory(categoryId: string): Promise<MessageResponse> {
+    return this.request(`/categories/${encodeURIComponent(categoryId)}`, {
+      method: "DELETE",
+      schema: messageResponseSchema,
+    });
+  }
+
+  public listTags(): Promise<TagListResponse> {
+    return this.request("/tags", { method: "GET", schema: tagListResponseSchema });
+  }
+
+  public createTag(payload: TagCreateRequest): Promise<Tag> {
+    return this.request("/tags", {
+      method: "POST",
+      body: JSON.stringify(payload),
+      schema: tagSchema,
+    });
+  }
+
+  public updateTag(tagId: string, payload: TagUpdateRequest): Promise<Tag> {
+    return this.request(`/tags/${encodeURIComponent(tagId)}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+      schema: tagSchema,
+    });
+  }
+
+  public deleteTag(tagId: string): Promise<MessageResponse> {
+    return this.request(`/tags/${encodeURIComponent(tagId)}`, {
+      method: "DELETE",
+      schema: messageResponseSchema,
+    });
+  }
+
+  /* -------------------------- Phase 2: Projects ------------------------- */
+
+  public listProjects(params?: {
+    status?: ProjectStatus;
+    include_archived?: boolean;
+    search?: string;
+    page?: number;
+    page_size?: number;
+  }): Promise<ProjectListResponse> {
+    const qs = buildQueryString({ ...params });
+    return this.request(`/projects${qs}`, { method: "GET", schema: projectListResponseSchema });
+  }
+
+  public getProject(projectId: string): Promise<Project> {
+    return this.request(`/projects/${encodeURIComponent(projectId)}`, {
+      method: "GET",
+      schema: projectSchema,
+    });
+  }
+
+  public createProject(payload: ProjectCreateRequest): Promise<Project> {
+    return this.request("/projects", {
+      method: "POST",
+      body: JSON.stringify(payload),
+      schema: projectSchema,
+    });
+  }
+
+  public updateProject(projectId: string, payload: ProjectUpdateRequest): Promise<Project> {
+    return this.request(`/projects/${encodeURIComponent(projectId)}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+      schema: projectSchema,
+    });
+  }
+
+  public archiveProject(projectId: string): Promise<Project> {
+    return this.request(`/projects/${encodeURIComponent(projectId)}/archive`, {
+      method: "POST",
+      schema: projectSchema,
+    });
+  }
+
+  public unarchiveProject(projectId: string): Promise<Project> {
+    return this.request(`/projects/${encodeURIComponent(projectId)}/unarchive`, {
+      method: "POST",
+      schema: projectSchema,
+    });
+  }
+
+  public deleteProject(projectId: string): Promise<MessageResponse> {
+    return this.request(`/projects/${encodeURIComponent(projectId)}`, {
+      method: "DELETE",
+      schema: messageResponseSchema,
+    });
+  }
+
+  public listProjectTasks(
+    projectId: string,
+    params?: { status?: TaskStatus; include_archived?: boolean; page?: number; page_size?: number },
+  ): Promise<TaskListResponse> {
+    const qs = buildQueryString({ ...params });
+    return this.request(`/projects/${encodeURIComponent(projectId)}/tasks${qs}`, {
+      method: "GET",
+      schema: taskListResponseSchema,
+    });
+  }
+
+  /* ---------------------- Phase 2: Tasks & Subtasks --------------------- */
+
+  public listTasks(params?: TaskListQuery): Promise<TaskListResponse> {
+    const qs = buildQueryString({ ...params });
+    return this.request(`/tasks${qs}`, { method: "GET", schema: taskListResponseSchema });
+  }
+
+  public getTask(taskId: string): Promise<TaskDetail> {
+    return this.request(`/tasks/${encodeURIComponent(taskId)}`, {
+      method: "GET",
+      schema: taskDetailSchema,
+    });
+  }
+
+  public createTask(payload: TaskCreateRequest): Promise<Task> {
+    return this.request("/tasks", {
+      method: "POST",
+      body: JSON.stringify(payload),
+      schema: taskSchema,
+    });
+  }
+
+  public updateTask(taskId: string, payload: TaskUpdateRequest): Promise<Task> {
+    return this.request(`/tasks/${encodeURIComponent(taskId)}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+      schema: taskSchema,
+    });
+  }
+
+  public completeTask(taskId: string): Promise<Task> {
+    return this.request(`/tasks/${encodeURIComponent(taskId)}/complete`, {
+      method: "POST",
+      schema: taskSchema,
+    });
+  }
+
+  public reopenTask(taskId: string): Promise<Task> {
+    return this.request(`/tasks/${encodeURIComponent(taskId)}/reopen`, {
+      method: "POST",
+      schema: taskSchema,
+    });
+  }
+
+  public archiveTask(taskId: string): Promise<Task> {
+    return this.request(`/tasks/${encodeURIComponent(taskId)}/archive`, {
+      method: "POST",
+      schema: taskSchema,
+    });
+  }
+
+  public deleteTask(taskId: string): Promise<MessageResponse> {
+    return this.request(`/tasks/${encodeURIComponent(taskId)}`, {
+      method: "DELETE",
+      schema: messageResponseSchema,
+    });
+  }
+
+  public createSubtask(parentTaskId: string, payload: TaskCreateRequest): Promise<Task> {
+    return this.request(`/tasks/${encodeURIComponent(parentTaskId)}/subtasks`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+      schema: taskSchema,
+    });
+  }
+
+  public setTaskTags(taskId: string, tagIds: string[]): Promise<Task> {
+    return this.request(`/tasks/${encodeURIComponent(taskId)}/tags`, {
+      method: "PUT",
+      body: JSON.stringify({ tag_ids: tagIds }),
+      schema: taskSchema,
+    });
+  }
+
+  /* -------------------------- Phase 2: Calendar ------------------------- */
+
+  public listCalendarEvents(params?: {
+    start_at?: string;
+    end_at?: string;
+    project_id?: string;
+  }): Promise<CalendarEventListResponse> {
+    const qs = buildQueryString({ ...params });
+    return this.request(`/calendar/events${qs}`, {
+      method: "GET",
+      schema: calendarEventListResponseSchema,
+    });
+  }
+
+  public getCalendarFeed(startAt: string, endAt: string): Promise<CalendarFeedResponse> {
+    const qs = buildQueryString({ start_at: startAt, end_at: endAt });
+    return this.request(`/calendar/feed${qs}`, {
+      method: "GET",
+      schema: calendarFeedResponseSchema,
+    });
+  }
+
+  public createCalendarEvent(payload: CalendarEventCreateRequest): Promise<CalendarEvent> {
+    return this.request("/calendar/events", {
+      method: "POST",
+      body: JSON.stringify(payload),
+      schema: calendarEventSchema,
+    });
+  }
+
+  public updateCalendarEvent(
+    eventId: string,
+    payload: CalendarEventUpdateRequest,
+  ): Promise<CalendarEvent> {
+    return this.request(`/calendar/events/${encodeURIComponent(eventId)}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+      schema: calendarEventSchema,
+    });
+  }
+
+  public deleteCalendarEvent(eventId: string): Promise<MessageResponse> {
+    return this.request(`/calendar/events/${encodeURIComponent(eventId)}`, {
+      method: "DELETE",
+      schema: messageResponseSchema,
+    });
+  }
+
+  /* ------------------------- Phase 2: Reminders ------------------------- */
+
+  public listReminders(params?: {
+    status?: ReminderStatus;
+    task_id?: string;
+    event_id?: string;
+    upcoming_only?: boolean;
+    page?: number;
+    page_size?: number;
+  }): Promise<ReminderListResponse> {
+    const qs = buildQueryString({ ...params });
+    return this.request(`/reminders${qs}`, {
+      method: "GET",
+      schema: reminderListResponseSchema,
+    });
+  }
+
+  public createReminder(payload: ReminderCreateRequest): Promise<Reminder> {
+    return this.request("/reminders", {
+      method: "POST",
+      body: JSON.stringify(payload),
+      schema: reminderSchema,
+    });
+  }
+
+  public updateReminder(reminderId: string, payload: ReminderUpdateRequest): Promise<Reminder> {
+    return this.request(`/reminders/${encodeURIComponent(reminderId)}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+      schema: reminderSchema,
+    });
+  }
+
+  public completeReminder(reminderId: string): Promise<Reminder> {
+    return this.request(`/reminders/${encodeURIComponent(reminderId)}/complete`, {
+      method: "POST",
+      schema: reminderSchema,
+    });
+  }
+
+  public dismissReminder(reminderId: string): Promise<Reminder> {
+    return this.request(`/reminders/${encodeURIComponent(reminderId)}/dismiss`, {
+      method: "POST",
+      schema: reminderSchema,
+    });
+  }
+
+  public deleteReminder(reminderId: string): Promise<MessageResponse> {
+    return this.request(`/reminders/${encodeURIComponent(reminderId)}`, {
+      method: "DELETE",
+      schema: messageResponseSchema,
+    });
+  }
+
+  /* ------------------------- Phase 2: Dashboard ------------------------- */
+
+  public getDashboardSummary(): Promise<DashboardSummary> {
+    return this.request("/dashboard/summary", {
+      method: "GET",
+      schema: dashboardSummarySchema,
     });
   }
 }

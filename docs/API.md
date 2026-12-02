@@ -69,6 +69,16 @@
 | `GET /api/v1/users/me/settings` | Bearer | Retrieve current user's preferences |
 | `PATCH /api/v1/users/me/settings` | Bearer | Update `theme_mode`, `timezone`, `locale`, `week_starts_on`, and notification toggles |
 
+### 3.4 Productivity (`/api/v1` — Phase 2, All Require Bearer Auth)
+
+- **Categories:** `GET/POST /api/v1/categories`, `PATCH/DELETE /api/v1/categories/{category_id}`
+- **Tags:** `GET/POST /api/v1/tags`, `PATCH/DELETE /api/v1/tags/{tag_id}`
+- **Projects:** `GET/POST /api/v1/projects`, `GET/PATCH/DELETE /api/v1/projects/{project_id}`, `POST /api/v1/projects/{project_id}/archive`, `POST /api/v1/projects/{project_id}/unarchive`, `GET /api/v1/projects/{project_id}/tasks`
+- **Tasks & Subtasks:** `GET/POST /api/v1/tasks`, `GET/PATCH/DELETE /api/v1/tasks/{task_id}`, `POST /api/v1/tasks/{task_id}/complete`, `POST /api/v1/tasks/{task_id}/reopen`, `POST /api/v1/tasks/{task_id}/archive`, `GET/POST /api/v1/tasks/{task_id}/subtasks`, `PUT /api/v1/tasks/{task_id}/tags`, `POST/DELETE /api/v1/tasks/{task_id}/tags/{tag_id}`
+- **Calendar:** `GET/POST /api/v1/calendar/events`, `GET/PATCH/DELETE /api/v1/calendar/events/{event_id}`, `GET /api/v1/calendar/feed?start_at=...&end_at=...`
+- **Reminders:** `GET/POST /api/v1/reminders`, `GET/PATCH/DELETE /api/v1/reminders/{reminder_id}`, `POST /api/v1/reminders/{reminder_id}/complete`, `POST /api/v1/reminders/{reminder_id}/dismiss`
+- **Dashboard:** `GET /api/v1/dashboard/summary`
+
 ---
 
 ## 4. Client Transport Contract (Web vs Mobile)
